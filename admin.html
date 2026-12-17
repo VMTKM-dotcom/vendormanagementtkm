@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Verifikasi Kendaraan: Internal TKM</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><b>TKM Internal: Verifikasi Kendaraan Vendor</b><button id="out" hidden>Keluar</button></header>
+<main>
+
+<section id="auth" class="card" hidden>
+  <h2>Masuk Internal TKM</h2>
+  <form id="fa">
+    <label>Email<input name="email" type="email" required></label>
+    <label>Password<input name="pass" type="password" required></label>
+    <button>Masuk</button>
+    <p id="msg" class="err"></p>
+  </form>
+</section>
+
+<section id="list" hidden>
+  <div class="card">
+    <div class="grid">
+      <label>Cari (vendor / shipment / nopol)<input id="q"></label>
+      <label>Status<select id="st"><option value="">Semua</option><option>Menunggu</option><option>Diproses</option><option>DITERIMA</option><option>DITOLAK</option><option>PERLU PERSETUJUAN KHUSUS</option></select></label>
+    </div>
+    <table><thead><tr><th>ID</th><th>Vendor</th><th>Shipment</th><th>Nopol</th><th>Status</th><th>Catatan sistem</th></tr></thead><tbody id="tb"></tbody></table>
+  </div>
+</section>
+
+<section id="det" class="card" hidden></section>
+
+</main>
+<script src="app.js"></script>
+<script>
+const D_OPT = [
+  [1, 'Kendaraan milik vendor dan STNK atas nama perusahaan vendor.', 'Dispatcher'],
+  [2, 'Kendaraan milik vendor, tetapi STNK belum dilakukan balik nama.', 'Supervisor'],
+  [3, 'Kendaraan dalam status leasing, tetapi STNK belum dilakukan balik nama.', 'Supervisor'],
+  [4, 'Kendaraan sewa dari pihak ketiga, tetapi operasional dan pengelolaan kendaraan sepenuhnya dilakukan oleh vendor.', 'Manager'],
+  [5, 'Kendaraan milik pihak ketiga dan operasional/pengelolaannya dilakukan oleh pihak ketiga tersebut (subkontrak).', 'ITFOM']
+];
+const E_DOC = [['STNK', 'STNK kendaraan'], ['Sewa', 'Perjanjian sewa kendaraan (jika kendaraan sewa pihak ketiga)'], ['Surat', 'Surat Pernyataan Vendor (terlampir)'], ['Asuransi', 'Polis asuransi barang']];
+const F_ROW = [['Dispatcher', 'Dispatcher'], ['SPV', 'Delivery Planning & Operation Spv.'], ['Manager', 'Line haul Planning & Operation Manager']];
+const INT = ['admin', 'dispatcher', 'spv', 'manager', 'gm'];
+const CAN = { de: ['admin', 'dispatcher', 'spv', 'manager'], final: ['admin', 'manager', 'gm'], gm: ['admin', 'gm'], row: { dispatcher: 'Dispatcher', spv: 'SPV', manager: 'Manager' } };
+let ALL = [], cur = null;
+
+function view() {
+  const ok = S && INT.includes(S.user.role);
+  $('#auth').hidden = ok; $('#list').hidden = !ok || !!cur; $('#det').hidden = !cur; $('#out').hidden = !ok;
+  if (ok && !cur) load();
+}
+async function load() { ALL = (await call('list')).list; draw(); }
+function draw() {
+  const q = $('#q').value.toLowerCase(), st = $('#st').value;
+  $('#tb').innerHTML = ALL.filter(r => (!st || r.Status === st) && [r.Vendor, r.NoShipment, r.Nopol].join(' ').toLowerCase().includes(q))
+    .map(r => `<tr class="row" data-id="${esc(r.ID)}"><td>${esc(r.ID)}</td><td>${esc(r.Vendor)}</td><td>${esc(r.NoShipment)}</td><td>${esc(r.Nopol)}</td><td>${esc(r.Status)}</td><td class="flag">${esc(r.Flag)}</td></tr>`).join('')
+    || '<tr><td colspan="6">Tidak ada data.</td></tr>';
+}
+$('#q').oninput = $('#st').onchange = draw;
+$('#tb').onclick = e => { const tr = e.target.closest('tr.row'); if (tr) open(tr.dataset.id); };
+
+const sel = (n, opts, cur, on) => `<select name="${n}" ${on ? '' : 'disabled'}>${['', ...opts].map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+const kv = (rows) => `<table>${rows.map(([a, b]) => `<tr><td width="40%">${a}</td><td>${esc(b)}</td></tr>`).join('')}</table>`;
+
+async function open(id) {
+  const { s, c } = await call('detail', { id }), R = S.user.role;
+  const de = CAN.de.includes(R), fin = CAN.final.includes(R), gm = CAN.gm.includes(R);
+  const rowOn = k => R === 'admin' || CAN.row[R] === k;
+  cur = id;
+  $('#det').innerHTML = `
+    <button id="back">Kembali</button>
+    <h3 style="margin-top:14px">${esc(s.ID)}: ${esc(s.Status)}</h3>
+    ${s.Flag ? `<p class="flag">Perhatian: ${esc(s.Flag)}</p>` : ''}
+    <h4>A. Informasi Vendor</h4>${kv([['Nama Perusahaan Vendor', s.Vendor], ['No Shipment', s.NoShipment], ['Tanggal Pemeriksaan', s.Tgl]])}
+    <h4>B. Identitas Kendaraan</h4>${kv([['Nomor Polisi Kendaraan', s.Nopol], ['Jenis / Tipe Kendaraan', s.Jenis], ['Kapasitas Kendaraan', s.Kapasitas], ['Nama Pemilik pada STNK', s.PemilikSTNK], ['Masa Berlaku STNK', s.BerlakuSTNK]])}
+    <h4>C. Identitas Pengemudi</h4>${kv([['Nama Pengemudi', s.Pengemudi], ['Nomor KTP', s.KTP], ['Nomor SIM', s.SIM], ['Jenis SIM', s.JenisSIM], ['Masa Berlaku SIM', s.BerlakuSIM]])}
+
+    <h4>D. Status Kepemilikan dan Pengelolaan Kendaraan</h4>
+    ${D_OPT.map(([n, t, lv]) => `<label class="opt"><input type="radio" name="D" value="${n}" ${String(c.D) === String(n) ? 'checked' : ''} ${de ? '' : 'disabled'}><span>${n}. ${t} <b>(${lv})</b></span></label>`).join('')}
+
+    <h4>E. Pemeriksaan Dokumen Pendukung</h4>
+    <table><tr><th>Dokumen</th><th>Ada / Tidak Ada</th><th>Keterangan</th></tr>
+    ${E_DOC.map(([k, t]) => `<tr><td>${t}</td><td>${sel('E_' + k, ['Ada', 'Tidak Ada'], c['E_' + k], de)}</td><td><input name="E_${k}_Ket" value="${esc(c['E_' + k + '_Ket'])}" ${de ? '' : 'disabled'}></td></tr>`).join('')}</table>
+
+    <h4>F. Hasil Verifikasi dan Persetujuan</h4>
+    <table><tr><th>Pihak</th><th>Keputusan</th><th>Oleh / waktu</th></tr>
+    ${F_ROW.map(([k, t]) => `<tr><td>${t}</td><td>${sel('F_' + k, ['Diterima', 'Ditolak'], c['F_' + k], rowOn(k))}</td><td>${esc(c['F_' + k + '_Oleh'])} ${esc(c['F_' + k + '_Waktu'])}</td></tr>`).join('')}</table>
+
+    <h4>Keputusan Akhir</h4>
+    <label>Keputusan${sel('Keputusan', ['DITERIMA', 'DITOLAK', 'PERLU PERSETUJUAN KHUSUS'], c.Keputusan, fin)}</label>
+    <label>Alasan / Catatan Keputusan<textarea name="Catatan" rows="3" ${fin ? '' : 'disabled'}>${esc(c.Catatan)}</textarea></label>
+    <label class="opt"><input type="checkbox" name="GM" ${c.GM_Nama ? 'checked' : ''} ${gm ? '' : 'disabled'}><span>Persetujuan khusus GM Internal Transport & Fleet Operation ${c.GM_Nama ? `<b>(${esc(c.GM_Nama)}, ${esc(c.GM_Waktu)})</b>` : ''}</span></label>
+    <button id="sv">Simpan</button>
+    <p><small>Terakhir diubah: ${esc(c.DiubahOleh || '-')} ${esc(c.DiubahPada)}</small></p>`;
+  $('#back').onclick = () => { cur = null; view(); };
+  $('#sv').onclick = async e => {
+    const q = n => document.querySelector(`[name="${n}"]`), x = {
+      D: (document.querySelector('[name=D]:checked') || {}).value,
+      Keputusan: q('Keputusan').value, Catatan: q('Catatan').value, GM: q('GM').checked
+    };
+    E_DOC.forEach(([k]) => { x['E_' + k] = q('E_' + k).value; x['E_' + k + '_Ket'] = q('E_' + k + '_Ket').value; });
+    F_ROW.forEach(([k]) => x['F_' + k] = q('F_' + k).value);
+    e.target.disabled = true;
+    try { await call('save', { id, c: x }); alert('Tersimpan.'); open(id); } catch (err) { alert(err.message); e.target.disabled = false; }
+  };
+  view();
+}
+
+$('#fa').onsubmit = async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target));
+  try { await login(d.email, d.pass, r => INT.includes(r)); view(); } catch (x) { $('#msg').textContent = x.message; }
+};
+$('#out').onclick = logout;
+view();
+</script>
+</body>
+</html>

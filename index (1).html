@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Verifikasi Kendaraan Vendor - PT Tempo Kereta Mas</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><b>PT Tempo Kereta Mas: Verifikasi Kendaraan dan Pengemudi (Moda Darat)</b><button id="out" hidden>Keluar</button></header>
+<main>
+
+<section id="auth" class="card" hidden>
+  <h2 id="ttl">Masuk Vendor</h2>
+  <form id="fa">
+    <div id="reg" hidden>
+      <label>Nama Perusahaan Vendor<input name="pt"></label>
+      <label>Nama PIC<input name="nama"></label>
+      <label>No. HP<input name="tel"></label>
+    </div>
+    <label>Email<input name="email" type="email" required></label>
+    <label>Password<input name="pass" type="password" minlength="8" required></label>
+    <button id="go">Masuk</button> <a href="#" id="sw">Belum punya akun? Daftar</a>
+    <p id="msg"></p>
+  </form>
+</section>
+
+<section id="app" hidden>
+  <form id="f" class="card">
+    <h3>A. Informasi Vendor</h3>
+    <div class="grid">
+      <label>Nama Perusahaan Vendor<input id="vn" readonly></label>
+      <label>No Shipment<input name="noShipment" required></label>
+      <label>Tanggal Pemeriksaan<input name="tgl" type="date" required></label>
+    </div>
+    <h3>B. Identitas Kendaraan</h3>
+    <div class="grid">
+      <label>Nomor Polisi Kendaraan<input name="nopol" required></label>
+      <label>Jenis / Tipe Kendaraan<input name="jenis" list="jn" required></label>
+      <datalist id="jn"><option>CDE</option><option>CDD</option><option>Fuso</option><option>Tronton</option><option>Wingbox</option><option>Trailer 20 ft</option><option>Trailer 40 ft</option></datalist>
+      <label>Kapasitas Kendaraan<input name="kap" placeholder="mis. 8000 kg / 30 m3" required></label>
+      <label>Nama Pemilik pada STNK<input name="stnkNama" required></label>
+      <label>Masa Berlaku STNK<input name="stnkExp" type="date" required></label>
+    </div>
+    <h3>C. Identitas Pengemudi</h3>
+    <div class="grid">
+      <label>Nama Pengemudi<input name="supir" required></label>
+      <label>Nomor KTP (16 digit)<input name="ktp" inputmode="numeric" pattern="\d{16}" maxlength="16" required></label>
+      <label>Nomor SIM<input name="sim" required></label>
+      <label>Jenis SIM<select name="jenisSim" required><option value="">Pilih</option><option>B1</option><option>B1 Umum</option><option>B2</option><option>B2 Umum</option></select></label>
+      <label>Masa Berlaku SIM<input name="simExp" type="date" required></label>
+    </div>
+    <button>Kirim ke TKM</button>
+  </form>
+
+  <div class="card">
+    <h3>Riwayat pengiriman</h3>
+    <table><thead><tr><th>ID</th><th>Waktu</th><th>No Shipment</th><th>Nopol</th><th>Status</th></tr></thead><tbody id="hist"></tbody></table>
+  </div>
+</section>
+
+</main>
+<script src="app.js"></script>
+<script>
+let reg = false;
+
+function view() {
+  const ok = S && S.user.role === 'vendor';
+  $('#auth').hidden = ok; $('#app').hidden = !ok; $('#out').hidden = !ok;
+  if (!ok) return;
+  $('#vn').value = S.user.pt;
+  $('[name=tgl]').value = new Date().toISOString().slice(0, 10);
+  load();
+}
+async function load() {
+  const j = await call('mine');
+  $('#hist').innerHTML = j.list.map(r => `<tr><td>${esc(r.ID)}</td><td>${esc(r.Waktu)}</td><td>${esc(r.NoShipment)}</td><td>${esc(r.Nopol)}</td><td>${esc(r.Status)}</td></tr>`).join('')
+    || '<tr><td colspan="5">Belum ada pengiriman.</td></tr>';
+}
+
+$('#sw').onclick = e => {
+  e.preventDefault(); reg = !reg;
+  $('#reg').hidden = !reg;
+  $('#ttl').textContent = reg ? 'Daftar Akun Vendor' : 'Masuk Vendor';
+  $('#go').textContent = reg ? 'Daftar' : 'Masuk';
+  $('#sw').textContent = reg ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar';
+  $('#msg').textContent = '';
+};
+$('#fa').onsubmit = async e => {
+  e.preventDefault();
+  const d = Object.fromEntries(new FormData(e.target)), m = $('#msg');
+  m.className = 'err'; m.textContent = '';
+  $('#go').disabled = true;
+  try {
+    if (reg) {
+      await api('register', d);
+      m.className = ''; m.textContent = 'Pendaftaran terkirim. Akun aktif setelah disetujui TKM.';
+    } else {
+      await login(d.email, d.pass, r => r === 'vendor');
+      view();
+    }
+  } catch (x) { m.textContent = x.message; }
+  $('#go').disabled = false;
+};
+$('#f').onsubmit = async e => {
+  e.preventDefault();
+  const b = e.target.querySelector('button'); b.disabled = true;
+  try {
+    const j = await call('submit', { f: Object.fromEntries(new FormData(e.target)) });
+    alert('Terkirim ke TKM. ID: ' + j.id);
+    e.target.reset(); view();
+  } catch (x) { alert(x.message); }
+  b.disabled = false;
+};
+$('#out').onclick = logout;
+view();
+</script>
+</body>
+</html>
