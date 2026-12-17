@@ -22,15 +22,11 @@
 <section class="card"><h3>Identitas Kendaraan</h3><div class="grid">
 <label>Nomor Polisi Kendaraan<input name="nopol" maxlength="150" required ></label>
 <label>Jenis / Tipe Kendaraan<input name="jenis" maxlength="150" required list="jn"></label>
+<label>Kapasitas Kendaraan
+<select id="rek" name="kapasitas" required><option value="">Pilih: Kapasitas (kg) - Volume (m³)</option></select></label>
 <label>Nama Pemilik pada STNK<input name="pemilikStnk" maxlength="150" required ></label>
 <label>Masa Berlaku STNK<input name="stnkExp" maxlength="150" required type="date"></label>
 <datalist id="jn"><option>CDE</option><option>CDD</option><option>Fuso</option><option>Tronton</option><option>Wingbox</option><option>Trailer 20 ft</option><option>Trailer 40 ft</option></datalist>
-</div>
-<label>Rekomendasi kapasitas kendaraan
-<select id="rek"><option value="">Pilih: Kapasitas (kg) - Volume (m³)</option></select></label>
-<div class="grid dua">
-<label>Kapasitas (kg)<input id="kg" type="number" min="1" inputmode="numeric" required></label>
-<label>Volume (m³)<input id="m3" type="number" min="0.1" step="any" inputmode="decimal" required></label>
 </div>
 <label class="foto">＋ Tambah foto STNK
 <input type="file" accept="image/*" data-foto="fotoStnk">
@@ -66,8 +62,7 @@
 const fotos = {};
 const KAP = [[800, 3], [1500, 4], [2500, 7], [7000, 18], [12000, 37], [16000, 45], [18000, 45], [20000, 45], [27000, 56]];
 const angka = n => Number(n).toLocaleString('id-ID');
-KAP.forEach(([kg, m3], n) => $('#rek').add(new Option(`${angka(kg)} kg - ${m3} m³`, n)));
-$('#rek').onchange = e => { const k = KAP[e.target.value]; if (e.target.value !== '') { $('#kg').value = k[0]; $('#m3').value = k[1]; } };
+KAP.forEach(([kg, m3]) => $('#rek').add(new Option(`${angka(kg)} kg - ${angka(m3)} m³`)));
 $('[name=tgl]').value = new Date().toLocaleDateString('en-CA');
 
 // Perkecil foto di HP sebelum dikirim
@@ -94,7 +89,7 @@ $('#f').onsubmit = async e => {
   const b = $('#kirim'); b.disabled = true; b.textContent = 'Mengirim...'; $('#msg').textContent = '';
   try {
     const d = Object.fromEntries([...new FormData(e.target)]);
-    const j = await api('submit', { ...d, kapasitas: `${angka($('#kg').value)} kg / ${angka($('#m3').value)} m³`, ...fotos });
+    const j = await api('submit', { ...d, ...fotos });
     $('#nomor').textContent = j.id;
     $('#f').hidden = true; $('#done').hidden = false; scrollTo(0, 0);
   } catch (x) { $('#msg').textContent = x.message; }
