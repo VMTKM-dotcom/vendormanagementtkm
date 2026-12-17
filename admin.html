@@ -8,116 +8,194 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><b>TKM Internal: Verifikasi Kendaraan Vendor</b><button id="out" hidden>Keluar</button></header>
+<header>
+  <div><h1>TKM Internal</h1><p>Verifikasi Kendaraan Vendor</p></div>
+  <div class="brand"><button class="ghost" id="out" hidden>Keluar</button><div class="logo"><img src="logo.png" alt="TKM" onerror="this.replaceWith('TKM')"></div></div>
+</header>
 <main>
-
-<section id="auth" class="card" hidden>
-  <h2>Masuk Internal TKM</h2>
+<section id="auth" class="card login">
+  <h2>Masuk</h2>
   <form id="fa">
-    <label>Email<input name="email" type="email" required></label>
-    <label>Password<input name="pass" type="password" required></label>
-    <button>Masuk</button>
+    <label>Username<input name="username" autocomplete="username" autocapitalize="none" required></label>
+    <label>Password<input name="pass" type="password" autocomplete="current-password" required></label>
+    <button class="big">Masuk</button>
     <p id="msg" class="err"></p>
   </form>
 </section>
-
-<section id="list" hidden>
-  <div class="card">
-    <div class="grid">
-      <label>Cari (vendor / shipment / nopol)<input id="q"></label>
-      <label>Status<select id="st"><option value="">Semua</option><option>Menunggu</option><option>Diproses</option><option>DITERIMA</option><option>DITOLAK</option><option>PERLU PERSETUJUAN KHUSUS</option></select></label>
-    </div>
-    <table><thead><tr><th>ID</th><th>Vendor</th><th>Shipment</th><th>Nopol</th><th>Status</th><th>Catatan sistem</th></tr></thead><tbody id="tb"></tbody></table>
+<section id="list" class="card" hidden>
+  <h3 id="hai"></h3>
+  <div class="grid">
+    <label>Cari vendor / shipment / nopol<input id="q"></label>
+    <label>Tampilkan<select id="st"><option value="">Semua</option><option value="giliran">Menunggu saya</option><option>Menunggu</option><option>DITERIMA</option><option>DITOLAK</option></select></label>
   </div>
+  <button class="ghost" id="segar">Muat ulang</button>
+  <div id="items" style="margin-top:12px"></div>
 </section>
-
-<section id="det" class="card" hidden></section>
-
+<section id="det" hidden></section>
 </main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 <script src="app.js"></script>
+<script src="pdf.js"></script>
 <script>
-const D_OPT = [
-  [1, 'Kendaraan milik vendor dan STNK atas nama perusahaan vendor.', 'Dispatcher'],
-  [2, 'Kendaraan milik vendor, tetapi STNK belum dilakukan balik nama.', 'Supervisor'],
-  [3, 'Kendaraan dalam status leasing, tetapi STNK belum dilakukan balik nama.', 'Supervisor'],
-  [4, 'Kendaraan sewa dari pihak ketiga, tetapi operasional dan pengelolaan kendaraan sepenuhnya dilakukan oleh vendor.', 'Manager'],
-  [5, 'Kendaraan milik pihak ketiga dan operasional/pengelolaannya dilakukan oleh pihak ketiga tersebut (subkontrak).', 'ITFOM']
-];
-const E_DOC = [['STNK', 'STNK kendaraan'], ['Sewa', 'Perjanjian sewa kendaraan (jika kendaraan sewa pihak ketiga)'], ['Surat', 'Surat Pernyataan Vendor (terlampir)'], ['Asuransi', 'Polis asuransi barang']];
-const F_ROW = [['Dispatcher', 'Dispatcher'], ['SPV', 'Delivery Planning & Operation Spv.'], ['Manager', 'Line haul Planning & Operation Manager']];
-const INT = ['admin', 'dispatcher', 'spv', 'manager', 'gm'];
-const CAN = { de: ['admin', 'dispatcher', 'spv', 'manager'], final: ['admin', 'manager', 'gm'], gm: ['admin', 'gm'], row: { dispatcher: 'Dispatcher', spv: 'SPV', manager: 'Manager' } };
-let ALL = [], cur = null;
+const D_OPT = {
+  1: 'Kendaraan milik vendor dan STNK atas nama perusahaan vendor.',
+  2: 'Kendaraan milik vendor, tetapi STNK belum dilakukan balik nama.',
+  3: 'Kendaraan dalam status leasing, tetapi STNK belum dilakukan balik nama.',
+  4: 'Kendaraan sewa dari pihak ketiga, tetapi operasional dan pengelolaan kendaraan sepenuhnya dilakukan oleh vendor.',
+  5: 'Kendaraan milik pihak ketiga dan operasional/pengelolaannya dilakukan oleh pihak ketiga tersebut (subkontrak). (ITFOM)'
+};
+// Harus sama dengan ALUR di Code.gs
+const ALUR = { 1: ['Dispatcher'], 2: ['Dispatcher', 'Supervisor'], 3: ['Dispatcher', 'Supervisor'], 4: ['Dispatcher', 'Supervisor', 'Manager'], 5: ['Dispatcher', 'Supervisor', 'Manager', 'GM'] };
+const JABATAN = { Dispatcher: 'Dispatcher', Supervisor: 'Delivery Planning & Operation Spv.', Manager: 'Line haul Planning & Operation Manager', GM: 'GM Internal Transport & Fleet Operation' };
+const DOK = { STNK: 'STNK kendaraan', Sewa: 'Perjanjian sewa kendaraan (jika sewa pihak ketiga)', Surat: 'Surat Pernyataan Vendor (terlampir)', Asuransi: 'Polis asuransi barang' };
+let S = null, ALL = [], R = null, gambar = false;
+try { S = JSON.parse(sessionStorage.getItem('tkm2')); } catch (e) {}
 
-function view() {
-  const ok = S && INT.includes(S.user.role);
-  $('#auth').hidden = ok; $('#list').hidden = !ok || !!cur; $('#det').hidden = !cur; $('#out').hidden = !ok;
-  if (ok && !cur) load();
+async function call(action, data) {
+  try { return await api(action, data, S.token); }
+  catch (e) { if (/Sesi berakhir/.test(e.message)) keluar(); throw e; }
 }
-async function load() { ALL = (await call('list')).list; draw(); }
+function keluar() { sessionStorage.removeItem('tkm2'); location.reload(); }
+const badge = s => `<span class="badge ${s.startsWith('DITERIMA') ? 'ok' : s.startsWith('DITOLAK') ? 'no' : ''}">${esc(s)}</span>`;
+const tgl = s => s ? s.split('-').reverse().join('/') : '';
+
+async function daftar() {
+  R = null; $('#auth').hidden = true; $('#det').hidden = true; $('#list').hidden = false; $('#out').hidden = false;
+  $('#hai').textContent = `Halo, ${S.user.nama} (${S.user.level})`;
+  $('#items').textContent = 'Memuat...';
+  try { ALL = (await call('list')).list; draw(); } catch (e) { $('#items').textContent = e.message; }
+}
 function draw() {
   const q = $('#q').value.toLowerCase(), st = $('#st').value;
-  $('#tb').innerHTML = ALL.filter(r => (!st || r.Status === st) && [r.Vendor, r.NoShipment, r.Nopol].join(' ').toLowerCase().includes(q))
-    .map(r => `<tr class="row" data-id="${esc(r.ID)}"><td>${esc(r.ID)}</td><td>${esc(r.Vendor)}</td><td>${esc(r.NoShipment)}</td><td>${esc(r.Nopol)}</td><td>${esc(r.Status)}</td><td class="flag">${esc(r.Flag)}</td></tr>`).join('')
-    || '<tr><td colspan="6">Tidak ada data.</td></tr>';
+  $('#items').innerHTML = ALL.filter(r =>
+      [r.vendor, r.noShipment, r.nopol].join(' ').toLowerCase().includes(q) &&
+      (!st || (st === 'giliran' ? r.Status === 'Menunggu ' + S.user.level : r.Status.startsWith(st))))
+    .map(r => `<div class="item" data-id="${esc(r.ID)}"><div><b>${esc(r.vendor)}</b><small>${esc(r.nopol)} · ${esc(r.noShipment)} · ${esc(r.Waktu)}</small></div>${badge(r.Status)}</div>`).join('')
+    || '<p>Tidak ada data.</p>';
 }
-$('#q').oninput = $('#st').onchange = draw;
-$('#tb').onclick = e => { const tr = e.target.closest('tr.row'); if (tr) open(tr.dataset.id); };
+async function buka(id) {
+  try { R = (await call('detail', { id })).s; } catch (e) { return alert(e.message); }
+  tampil(); scrollTo(0, 0);
+}
+const tabel = rows => `<table>${rows.map(([a, b]) => `<tr><td width="42%">${a}</td><td>${esc(b)}</td></tr>`).join('')}</table>`;
+const lewat = d => d && d < R.tgl;
 
-const sel = (n, opts, cur, on) => `<select name="${n}" ${on ? '' : 'disabled'}>${['', ...opts].map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
-const kv = (rows) => `<table>${rows.map(([a, b]) => `<tr><td width="40%">${a}</td><td>${esc(b)}</td></tr>`).join('')}</table>`;
-
-async function open(id) {
-  const { s, c } = await call('detail', { id }), R = S.user.role;
-  const de = CAN.de.includes(R), fin = CAN.final.includes(R), gm = CAN.gm.includes(R);
-  const rowOn = k => R === 'admin' || CAN.row[R] === k;
-  cur = id;
+function tampil() {
+  const me = S.user.level, final = /^(DITERIMA|DITOLAK)/.test(R.Status);
+  const isiD = !R.Dispatcher_Keputusan && me === 'Dispatcher';
+  $('#list').hidden = true; $('#det').hidden = false;
+  const peringatan = [lewat(R.stnkExp) && 'STNK kadaluarsa', lewat(R.simExp) && 'SIM kadaluarsa'].filter(Boolean).join(', ');
   $('#det').innerHTML = `
-    <button id="back">Kembali</button>
-    <h3 style="margin-top:14px">${esc(s.ID)}: ${esc(s.Status)}</h3>
-    ${s.Flag ? `<p class="flag">Perhatian: ${esc(s.Flag)}</p>` : ''}
-    <h4>A. Informasi Vendor</h4>${kv([['Nama Perusahaan Vendor', s.Vendor], ['No Shipment', s.NoShipment], ['Tanggal Pemeriksaan', s.Tgl]])}
-    <h4>B. Identitas Kendaraan</h4>${kv([['Nomor Polisi Kendaraan', s.Nopol], ['Jenis / Tipe Kendaraan', s.Jenis], ['Kapasitas Kendaraan', s.Kapasitas], ['Nama Pemilik pada STNK', s.PemilikSTNK], ['Masa Berlaku STNK', s.BerlakuSTNK]])}
-    <h4>C. Identitas Pengemudi</h4>${kv([['Nama Pengemudi', s.Pengemudi], ['Nomor KTP', s.KTP], ['Nomor SIM', s.SIM], ['Jenis SIM', s.JenisSIM], ['Masa Berlaku SIM', s.BerlakuSIM]])}
-
-    <h4>D. Status Kepemilikan dan Pengelolaan Kendaraan</h4>
-    ${D_OPT.map(([n, t, lv]) => `<label class="opt"><input type="radio" name="D" value="${n}" ${String(c.D) === String(n) ? 'checked' : ''} ${de ? '' : 'disabled'}><span>${n}. ${t} <b>(${lv})</b></span></label>`).join('')}
-
-    <h4>E. Pemeriksaan Dokumen Pendukung</h4>
-    <table><tr><th>Dokumen</th><th>Ada / Tidak Ada</th><th>Keterangan</th></tr>
-    ${E_DOC.map(([k, t]) => `<tr><td>${t}</td><td>${sel('E_' + k, ['Ada', 'Tidak Ada'], c['E_' + k], de)}</td><td><input name="E_${k}_Ket" value="${esc(c['E_' + k + '_Ket'])}" ${de ? '' : 'disabled'}></td></tr>`).join('')}</table>
-
-    <h4>F. Hasil Verifikasi dan Persetujuan</h4>
-    <table><tr><th>Pihak</th><th>Keputusan</th><th>Oleh / waktu</th></tr>
-    ${F_ROW.map(([k, t]) => `<tr><td>${t}</td><td>${sel('F_' + k, ['Diterima', 'Ditolak'], c['F_' + k], rowOn(k))}</td><td>${esc(c['F_' + k + '_Oleh'])} ${esc(c['F_' + k + '_Waktu'])}</td></tr>`).join('')}</table>
-
-    <h4>Keputusan Akhir</h4>
-    <label>Keputusan${sel('Keputusan', ['DITERIMA', 'DITOLAK', 'PERLU PERSETUJUAN KHUSUS'], c.Keputusan, fin)}</label>
-    <label>Alasan / Catatan Keputusan<textarea name="Catatan" rows="3" ${fin ? '' : 'disabled'}>${esc(c.Catatan)}</textarea></label>
-    <label class="opt"><input type="checkbox" name="GM" ${c.GM_Nama ? 'checked' : ''} ${gm ? '' : 'disabled'}><span>Persetujuan khusus GM Internal Transport & Fleet Operation ${c.GM_Nama ? `<b>(${esc(c.GM_Nama)}, ${esc(c.GM_Waktu)})</b>` : ''}</span></label>
-    <button id="sv">Simpan</button>
-    <p><small>Terakhir diubah: ${esc(c.DiubahOleh || '-')} ${esc(c.DiubahPada)}</small></p>`;
-  $('#back').onclick = () => { cur = null; view(); };
-  $('#sv').onclick = async e => {
-    const q = n => document.querySelector(`[name="${n}"]`), x = {
-      D: (document.querySelector('[name=D]:checked') || {}).value,
-      Keputusan: q('Keputusan').value, Catatan: q('Catatan').value, GM: q('GM').checked
-    };
-    E_DOC.forEach(([k]) => { x['E_' + k] = q('E_' + k).value; x['E_' + k + '_Ket'] = q('E_' + k + '_Ket').value; });
-    F_ROW.forEach(([k]) => x['F_' + k] = q('F_' + k).value);
-    e.target.disabled = true;
-    try { await call('save', { id, c: x }); alert('Tersimpan.'); open(id); } catch (err) { alert(err.message); e.target.disabled = false; }
+  <div class="card">
+    <div class="bar"><button class="ghost" id="back">← Kembali</button>
+      <button id="pdf">Unduh PDF</button>
+      ${(me === 'Manager' || me === 'GM') && R.Dispatcher_Keputusan ? '<button class="ghost" id="ulang">Ulangi persetujuan</button>' : ''}</div>
+    <h2>Formulir Verifikasi Kendaraan dan Pengemudi</h2>
+    <p>${esc(R.ID)} · dikirim ${esc(R.Waktu)} ${badge(R.Status)}</p>
+    ${peringatan ? `<p class="err">Perhatian: ${peringatan}</p>` : ''}
+    <h3>Informasi Vendor</h3>${tabel([['Nama Perusahaan Vendor', R.vendor], ['No Shipment', R.noShipment], ['Tanggal Pemeriksaan', tgl(R.tgl)]])}
+    <h3 style="margin-top:14px">Identitas Kendaraan</h3>${tabel([['Nomor Polisi', R.nopol], ['Jenis / Tipe', R.jenis], ['Kapasitas', R.kapasitas], ['Nama Pemilik pada STNK', R.pemilikStnk], ['Masa Berlaku STNK', tgl(R.stnkExp)]])}
+    <h3 style="margin-top:14px">Identitas Pengemudi</h3>${tabel([['Nama Pengemudi', R.supir], ['Nomor KTP', R.ktp], ['Nomor SIM', R.sim], ['Jenis SIM', R.jenisSim], ['Masa Berlaku SIM', tgl(R.simExp)]])}
+    <h3 style="margin-top:14px">Foto Dokumen</h3>
+    <div class="fotos">${[['fotoStnk', 'STNK'], ['fotoSim', 'SIM'], ['fotoKtp', 'KTP']].map(([k, t]) => `<div>${R[k] ? `<img src="${R[k]}" alt="${t}">` : '(tidak ada)'}<br>${t}</div>`).join('')}</div>
+  </div>
+  <div class="card">
+    <h3>Status Kepemilikan dan Pengelolaan Kendaraan</h3>
+    ${Object.entries(D_OPT).map(([n, t]) => `<label class="opt"><input type="radio" name="D" value="${n}" ${R.D === n ? 'checked' : ''} ${isiD ? '' : 'disabled'}><span>${n}. ${t}<br><small>Persetujuan: ${ALUR[n].join(' → ')}</small></span></label>`).join('')}
+    <h3 style="margin-top:14px">Pemeriksaan Dokumen Pendukung</h3>
+    <table><tr><th>Dokumen</th><th>Ada?</th><th>Keterangan</th></tr>
+    ${Object.entries(DOK).map(([k, t]) => `<tr><td>${t}</td><td>${isiD ? `<select name="E_${k}"><option value="">-</option><option>Ada</option><option>Tidak Ada</option></select>` : esc(R['E_' + k])}</td><td>${isiD ? `<input name="E_${k}_Ket">` : esc(R['E_' + k + '_Ket'])}</td></tr>`).join('')}</table>
+    <h3 style="margin-top:14px">Hasil Verifikasi dan Persetujuan</h3>
+    <div id="levels"></div>
+  </div>`;
+  $('#back').onclick = daftar;
+  $('#pdf').onclick = async () => {
+    const t = $('#pdf'); t.disabled = true; t.textContent = 'Membuat PDF...';
+    try { await buatPDF(R); } catch (e) { alert('PDF gagal dibuat: ' + e.message); }
+    t.disabled = false; t.textContent = 'Unduh PDF';
   };
-  view();
+  if ($('#ulang')) $('#ulang').onclick = async () => {
+    if (!confirm('Hapus semua tanda tangan dan mulai ulang dari Dispatcher?')) return;
+    try { await call('reopen', { id: R.ID }); buka(R.ID); } catch (e) { alert(e.message); }
+  };
+  document.querySelectorAll('[name=D]').forEach(el => el.onchange = () => levels(el.value, final));
+  levels(R.D, final);
+}
+
+function levels(d, final) {
+  const box = $('#levels');
+  if (!d) return box.innerHTML = '<p>Pilih Status Kepemilikan dulu (diisi Dispatcher).</p>';
+  const giliran = ALUR[d].find(l => !R[l + '_Keputusan']);
+  box.innerHTML = ALUR[d].map(l => {
+    const nama = l === 'GM' ? 'Keputusan Khusus GM · ' + JABATAN[l] : JABATAN[l];
+    if (R[l + '_Keputusan']) return `<div class="level"><b>${nama}</b><br>Keputusan: <b>${esc(R[l + '_Keputusan'])}</b><br>Oleh / waktu: ${esc(R[l + '_Oleh'])}, ${esc(R[l + '_Waktu'])}${R[l + '_Catatan'] ? '<br>Alasan: ' + esc(R[l + '_Catatan']) : ''}<br><img src="${esc(R[l + '_TTD'])}" alt="Tanda tangan ${esc(R[l + '_Oleh'])}"></div>`;
+    if (!final && l === giliran && S.user.level === l) {
+      const form = `<div class="level aktif" id="aktif" ${l === 'GM' ? 'hidden' : ''}><b>${nama}</b>
+        ${l === 'GM' ? `<p>Nama: <b>${esc(S.user.nama)}</b></p>` : ''}
+        <label>Keputusan<select id="kep"><option value="">Pilih</option><option>Diterima</option><option>Ditolak</option></select></label>
+        <label>Alasan / catatan ${l === 'GM' ? '(wajib)' : '(wajib jika ditolak)'}<textarea id="cat" rows="2"></textarea></label>
+        <p style="margin:0">Tanda tangan di kotak ini:</p><canvas id="ttd" width="500" height="170"></canvas>
+        <div class="bar"><button type="button" class="ghost" id="hapus">Hapus tanda tangan</button></div>
+        <button class="big" id="kirim">Submit persetujuan</button></div>`;
+      return (l === 'GM' ? '<button class="big" id="bukaGM">Keputusan khusus oleh GM</button>' : '') + form;
+    }
+    return `<div class="level"><b>${nama}</b><br>${final ? 'Tidak diproses' : 'Menunggu persetujuan'}</div>`;
+  }).join('');
+  if ($('#bukaGM')) $('#bukaGM').onclick = () => { $('#bukaGM').hidden = true; $('#aktif').hidden = false; pad(); };
+  else if ($('#ttd')) pad();
+}
+
+function pad() {
+  const c = $('#ttd'), g = c.getContext('2d');
+  // samakan ukuran kanvas dengan tampilan agar goresan tidak melar di HP
+  c.width = c.clientWidth; c.height = c.clientHeight;
+  g.lineWidth = 2.5; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = '#0b2e55';
+  gambar = false;
+  let turun = false;
+  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.onpointerdown = e => { turun = true; c.setPointerCapture(e.pointerId); g.beginPath(); g.moveTo(...pos(e)); };
+  c.onpointermove = e => { if (!turun) return; g.lineTo(...pos(e)); g.stroke(); gambar = true; };
+  c.onpointerup = c.onpointercancel = () => turun = false;
+  $('#hapus').onclick = () => { g.clearRect(0, 0, c.width, c.height); gambar = false; };
+  $('#kirim').onclick = kirim;
+}
+
+async function kirim() {
+  const x = { id: R.ID, keputusan: $('#kep').value, catatan: $('#cat').value };
+  if (!R.Dispatcher_Keputusan) {
+    x.D = (document.querySelector('[name=D]:checked') || {}).value;
+    for (const k in DOK) { x['E_' + k] = $(`[name=E_${k}]`).value; x['E_' + k + '_Ket'] = $(`[name=E_${k}_Ket]`).value; }
+    if (Object.keys(DOK).some(k => !x['E_' + k])) return alert('Lengkapi pemeriksaan dokumen.');
+  }
+  if (!x.keputusan) return alert('Pilih keputusan.');
+  if (!gambar) return alert('Tanda tangan dulu.');
+  // simpan kecil supaya muat dalam satu sel spreadsheet
+  const k = document.createElement('canvas');
+  k.width = 360; k.height = Math.round(360 * $('#ttd').height / $('#ttd').width);
+  k.getContext('2d').drawImage($('#ttd'), 0, 0, k.width, k.height);
+  x.ttd = k.toDataURL('image/png');
+  const b = $('#kirim'); b.disabled = true;
+  try { await call('sign', x); alert('Tersimpan.'); buka(R.ID); }
+  catch (e) { alert(e.message); b.disabled = false; }
 }
 
 $('#fa').onsubmit = async e => {
   e.preventDefault();
-  const d = Object.fromEntries(new FormData(e.target));
-  try { await login(d.email, d.pass, r => INT.includes(r)); view(); } catch (x) { $('#msg').textContent = x.message; }
+  const b = e.target.querySelector('button'); b.disabled = true; $('#msg').textContent = '';
+  try {
+    const j = await api('login', Object.fromEntries(new FormData(e.target)));
+    S = { token: j.token, user: j.user };
+    sessionStorage.setItem('tkm2', JSON.stringify(S));
+    e.target.reset(); daftar();
+  } catch (x) { $('#msg').textContent = x.message; }
+  b.disabled = false;
 };
-$('#out').onclick = logout;
-view();
+$('#items').onclick = e => { const el = e.target.closest('.item'); if (el) buka(el.dataset.id); };
+$('#q').oninput = $('#st').onchange = draw;
+$('#segar').onclick = daftar;
+$('#out').onclick = keluar;
+if (S) daftar();
 </script>
 </body>
 </html>
