@@ -95,7 +95,7 @@ function tampil() {
     <p>${esc(R.ID)} · dikirim ${esc(R.Waktu)} ${badge(R.Status)}</p>
     ${peringatan ? `<p class="err">Perhatian: ${peringatan}</p>` : ''}
     <h3>Informasi Vendor</h3>${tabel([['Nama Perusahaan Vendor', R.vendor], ['No Shipment', R.noShipment], ['Tanggal Pemeriksaan', tgl(R.tgl)]])}
-    <h3 style="margin-top:14px">Identitas Kendaraan</h3>${tabel([['Nomor Polisi', R.nopol], ['Jenis / Tipe', R.jenis], ['Kapasitas', R.kapasitas], ['Nama Pemilik pada STNK', R.pemilikStnk], ['Masa Berlaku STNK', tgl(R.stnkExp)]])}
+    <h3 style="margin-top:14px">Identitas Kendaraan</h3>${tabel([['Nomor Polisi', R.nopol], ['Jenis / Tipe', R.jenis], ['Kapasitas (kg) / Volume (m³)', R.kapasitas], ['Nama Pemilik pada STNK', R.pemilikStnk], ['Masa Berlaku STNK', tgl(R.stnkExp)]])}
     <h3 style="margin-top:14px">Identitas Pengemudi</h3>${tabel([['Nama Pengemudi', R.supir], ['Nomor KTP', R.ktp], ['Nomor SIM', R.sim], ['Jenis SIM', R.jenisSim], ['Masa Berlaku SIM', tgl(R.simExp)]])}
     <h3 style="margin-top:14px">Foto Dokumen</h3>
     <div class="fotos">${[['fotoStnk', 'STNK'], ['fotoSim', 'SIM'], ['fotoKtp', 'KTP']].map(([k, t]) => `<div>${R[k] ? `<img src="${R[k]}" alt="${t}">` : '(tidak ada)'}<br>${t}</div>`).join('')}</div>

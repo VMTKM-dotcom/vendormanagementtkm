@@ -46,7 +46,7 @@ async function buatPDF(R) {
     tabel({ head: [['Keterangan', 'Informasi']], body: baris, columnStyles: { 0: { cellWidth: 55 } } });
   };
   info('A.  INFORMASI VENDOR', [['Nama Perusahaan Vendor', R.vendor], ['No Shipment', R.noShipment], ['Tanggal Pemeriksaan', tgl(R.tgl)]]);
-  info('B.  IDENTITAS KENDARAAN', [['Nomor Polisi Kendaraan', R.nopol], ['Jenis / Tipe Kendaraan', R.jenis], ['Kapasitas Kendaraan', R.kapasitas], ['Nama Pemilik pada STNK', R.pemilikStnk], ['Masa Berlaku STNK', tgl(R.stnkExp)]]);
+  info('B.  IDENTITAS KENDARAAN', [['Nomor Polisi Kendaraan', R.nopol], ['Jenis / Tipe Kendaraan', R.jenis], ['Kapasitas (kg) / Volume (m³)', R.kapasitas], ['Nama Pemilik pada STNK', R.pemilikStnk], ['Masa Berlaku STNK', tgl(R.stnkExp)]]);
   info('C.  IDENTITAS PENGEMUDI', [['Nama Pengemudi', R.supir], ['Nomor KTP', R.ktp], ['Nomor SIM', R.sim], ['Jenis SIM', R.jenisSim], ['Masa Berlaku SIM', tgl(R.simExp)]]);
 
   // D
