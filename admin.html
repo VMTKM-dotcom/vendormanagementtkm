@@ -24,9 +24,10 @@
 </section>
 <section id="list" class="card" hidden>
   <h3 id="hai"></h3>
+  <div class="tabs" id="tabs"></div>
   <div class="grid">
     <label>Cari vendor / shipment / nopol<input id="q"></label>
-    <label>Tampilkan<select id="st"><option value="">Semua</option><option value="giliran">Menunggu saya</option><option>Menunggu</option><option>DITERIMA</option><option>DITOLAK</option></select></label>
+
   </div>
   <button class="ghost" id="segar">Muat ulang</button>
   <div id="items" style="margin-top:12px"></div>
@@ -66,14 +67,18 @@ async function daftar() {
   $('#items').textContent = 'Memuat...';
   try { ALL = (await call('list')).list; draw(); } catch (e) { $('#items').textContent = e.message; }
 }
+let tab = null;
+const TABS = [['Semua', ''], ['Dispatcher', 'Menunggu Dispatcher'], ['Supervisor', 'Menunggu Supervisor'], ['Manager', 'Menunggu Manager'], ['GM', 'Menunggu GM'], ['Selesai', 'selesai']];
+const cocok = (r, v) => !v || (v === 'selesai' ? /^(DITERIMA|DITOLAK)/.test(r.Status) : r.Status === v);
 function draw() {
-  const q = $('#q').value.toLowerCase(), st = $('#st').value;
-  $('#items').innerHTML = ALL.filter(r =>
-      [r.vendor, r.noShipment, r.nopol].join(' ').toLowerCase().includes(q) &&
-      (!st || (st === 'giliran' ? r.Status === 'Menunggu ' + S.user.level : r.Status.startsWith(st))))
+  if (tab === null) tab = (TABS.find(t => t[0] === S.user.level) || TABS[0])[1];
+  const q = $('#q').value.toLowerCase();
+  $('#tabs').innerHTML = TABS.map(([n, v]) => `<button class="tab ${v === tab ? 'on' : ''}" data-v="${v}">${n} <small>${ALL.filter(r => cocok(r, v)).length}</small></button>`).join('');
+  $('#items').innerHTML = ALL.filter(r => cocok(r, tab) && [r.vendor, r.noShipment, r.nopol].join(' ').toLowerCase().includes(q))
     .map(r => `<div class="item" data-id="${esc(r.ID)}"><div><b>${esc(r.vendor)}</b><small>${esc(r.nopol)} · ${esc(r.noShipment)} · ${esc(r.Waktu)}</small></div>${badge(r.Status)}</div>`).join('')
     || '<p>Tidak ada data.</p>';
 }
+$('#tabs').onclick = e => { const b = e.target.closest('.tab'); if (b) { tab = b.dataset.v; draw(); } };
 async function buka(id) {
   try { R = (await call('detail', { id })).s; } catch (e) { return alert(e.message); }
   tampil(); scrollTo(0, 0);
@@ -105,7 +110,7 @@ function tampil() {
     ${Object.entries(D_OPT).map(([n, t]) => `<label class="opt"><input type="radio" name="D" value="${n}" ${R.D === n ? 'checked' : ''} ${isiD ? '' : 'disabled'}><span>${n}. ${t}<br><small>Persetujuan: ${ALUR[n].join(' → ')}</small></span></label>`).join('')}
     <h3 style="margin-top:14px">Pemeriksaan Dokumen Pendukung</h3>
     <table><tr><th>Dokumen</th><th>Ada?</th><th>Keterangan</th></tr>
-    ${Object.entries(DOK).map(([k, t]) => `<tr><td>${t}</td><td>${isiD ? `<select name="E_${k}"><option value="">-</option><option>Ada</option><option>Tidak Ada</option></select>` : esc(R['E_' + k])}</td><td>${isiD ? `<input name="E_${k}_Ket">` : esc(R['E_' + k + '_Ket'])}</td></tr>`).join('')}</table>
+    ${Object.entries(DOK).map(([k, t]) => `<tr><td>${t}</td><td>${isiD ? `<select name="E_${k}"><option value="">-</option><option>Ada</option><option>Tidak Ada</option><option>Tidak Diperlukan</option></select>` : esc(R['E_' + k])}</td><td>${isiD ? `<input name="E_${k}_Ket">` : esc(R['E_' + k + '_Ket'])}</td></tr>`).join('')}</table>
     <h3 style="margin-top:14px">Hasil Verifikasi dan Persetujuan</h3>
     <div id="levels"></div>
   </div>`;
@@ -192,7 +197,7 @@ $('#fa').onsubmit = async e => {
   b.disabled = false;
 };
 $('#items').onclick = e => { const el = e.target.closest('.item'); if (el) buka(el.dataset.id); };
-$('#q').oninput = $('#st').onchange = draw;
+$('#q').oninput = draw;
 $('#segar').onclick = daftar;
 $('#out').onclick = keluar;
 if (S) daftar();

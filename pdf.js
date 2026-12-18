@@ -71,7 +71,7 @@ async function buatPDF(R) {
   const dok = [['STNK', 'STNK kendaraan'], ['Sewa', 'Perjanjian sewa kendaraan (jika kendaraan sewa pihak ketiga)'], ['Surat', 'Surat Pernyataan Vendor (terlampir)'], ['Asuransi', 'Polis asuransi barang']];
   tabel({
     head: [['No.', 'Dokumen', 'Ada', 'Tidak Ada', 'Keterangan']],
-    body: dok.map(([k, t], i) => [i + 1, t, '', '', R['E_' + k + '_Ket'] || '']),
+    body: dok.map(([k, t], i) => [i + 1, t, '', '', (R['E_' + k] === 'Tidak Diperlukan' ? 'Tidak diperlukan. ' : '') + (R['E_' + k + '_Ket'] || '')]),
     columnStyles: { 0: { cellWidth: 11 }, 1: { cellWidth: 72 }, 2: { cellWidth: 14 }, 3: { cellWidth: 20 } },
     didDrawCell: c => {
       if (c.section !== 'body' || (c.column.index !== 2 && c.column.index !== 3)) return;
