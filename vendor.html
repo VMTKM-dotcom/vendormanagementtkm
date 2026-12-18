@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Formulir verifikasi kendaraan dan pengemudi vendor transport PT Tempo Kereta Mas.">
+<title>Form Verifikasi Kendaraan | TKM Vendor Portal</title>
+<link rel="icon" href="logo.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div><h1>Verifikasi Kendaraan &amp; Pengemudi</h1><p>PT Tempo Kereta Mas · Moda Darat</p></div>
+  <div class="brand"><div class="logo"><img src="logo.png" alt="TKM" onerror="this.replaceWith('TKM')"></div></div>
+</header>
+<main>
+<form id="f">
+<section class="card"><h3>Informasi Vendor</h3><div class="grid">
+<label>No Shipment<input name="noShipment" id="ns" maxlength="150" required autocomplete="off"></label>
+<label>Nama Perusahaan Vendor<input name="vendor" id="pt" readonly required placeholder="Terisi otomatis dari No Shipment"></label>
+<label>Tanggal Pemeriksaan<input name="tgl" maxlength="150" required type="date"></label>
+</div></section>
+<section class="card"><h3>Identitas Kendaraan</h3><div class="grid">
+<label>Nomor Polisi Kendaraan<input name="nopol" maxlength="150" required ></label>
+<label>Jenis / Tipe Kendaraan<input name="jenis" maxlength="150" required list="jn"></label>
+<label>Kapasitas Kendaraan
+<select id="rek" name="kapasitas" required><option value="">Pilih: Kapasitas (kg) - Volume (m³)</option></select></label>
+<label>Nama Pemilik pada STNK<input name="pemilikStnk" maxlength="150" required ></label>
+<label>Masa Berlaku STNK<input name="stnkExp" maxlength="150" required type="date"></label>
+<datalist id="jn"><option>CDE</option><option>CDD</option><option>Fuso</option><option>Tronton</option><option>Wingbox</option><option>Trailer 20 ft</option><option>Trailer 40 ft</option></datalist>
+</div>
+<label class="foto">＋ Tambah foto STNK
+<input type="file" accept="image/*" data-foto="fotoStnk">
+<img alt="" hidden></label>
+</section>
+<section class="card"><h3>Identitas Pengemudi</h3><div class="grid">
+<label>Nama Pengemudi<input name="supir" maxlength="150" required ></label>
+<label>Nomor KTP (16 digit)<input name="ktp" maxlength="150" required inputmode="numeric" pattern="\d{16}"></label>
+<label>Nomor SIM<input name="sim" maxlength="150" required ></label>
+<label>Jenis SIM<select name="jenisSim" required><option value="">Pilih</option><option>B1</option><option>B1 Umum</option><option>B2</option><option>B2 Umum</option></select></label>
+<label>Masa Berlaku SIM<input name="simExp" maxlength="150" required type="date"></label>
+</div>
+<label class="foto">＋ Tambah foto SIM
+<input type="file" accept="image/*" data-foto="fotoSim">
+<img alt="" hidden></label>
+<label class="foto">＋ Tambah foto KTP Driver
+<input type="file" accept="image/*" data-foto="fotoKtp">
+<img alt="" hidden></label>
+</section>
+<input name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+<p id="msg" class="err"></p>
+<button class="big" id="kirim">Kirim ke TKM</button>
+</form>
+<section id="done" class="card" hidden>
+  <h2>Data terkirim ✔</h2>
+  <p>Nomor pengajuan: <b id="nomor"></b></p>
+  <p>Simpan nomor ini. Tim TKM akan memeriksa data Anda.</p>
+  <button onclick="location.reload()">Isi formulir baru</button>
+</section>
+</main>
+<script src="app.js"></script>
+<script>
+const fotos = {};
+let tunda;
+async function cariPT() {
+  clearTimeout(tunda);
+  const v = $('#ns').value.trim();
+  if (!v) { $('#pt').value = ''; return $('#msg').textContent = ''; }
+  try { $('#pt').value = (await api('cari', { noShipment: v })).vendor; $('#msg').textContent = ''; }
+  catch (x) { $('#pt').value = ''; $('#msg').textContent = x.message; }
+}
+$('#ns').oninput = () => { clearTimeout(tunda); $('#pt').value = ''; tunda = setTimeout(cariPT, 600); };
+$('#ns').onchange = cariPT;
+const KAP = [[800, 3], [1500, 4], [2500, 7], [7000, 18], [12000, 37], [16000, 45], [18000, 45], [20000, 45], [27000, 56]];
+const angka = n => Number(n).toLocaleString('id-ID');
+KAP.forEach(([kg, m3]) => $('#rek').add(new Option(`${angka(kg)} kg - ${angka(m3)} m³`)));
+$('[name=tgl]').value = new Date().toLocaleDateString('en-CA');
+
+// Perkecil foto di HP sebelum dikirim
+async function kecilkan(file) {
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.src = url;
+  await img.decode();
+  const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = img.width * k; c.height = img.height * k;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  URL.revokeObjectURL(url);
+  return c.toDataURL('image/jpeg', 0.7);
+}
+document.querySelectorAll('[data-foto]').forEach(el => el.onchange = async () => {
+  if (!el.files[0]) return;
+  const img = el.parentNode.querySelector('img');
+  try { img.src = fotos[el.dataset.foto] = await kecilkan(el.files[0]); img.hidden = false; }
+  catch (e) { delete fotos[el.dataset.foto]; img.hidden = true; alert('Foto tidak bisa dibaca. Pakai format JPG atau PNG.'); }
+});
+$('#f').onsubmit = async e => {
+  e.preventDefault();
+  if (!$('#pt').value) await cariPT();
+  if (!$('#pt').value) return $('#msg').textContent = 'Isi No Shipment yang terdaftar dulu.';
+  if (!fotos.fotoStnk || !fotos.fotoSim || !fotos.fotoKtp) return $('#msg').textContent = 'Lengkapi foto STNK, SIM, dan KTP.';
+  const b = $('#kirim'); b.disabled = true; b.textContent = 'Mengirim...'; $('#msg').textContent = '';
+  try {
+    const d = Object.fromEntries([...new FormData(e.target)]);
+    const j = await api('submit', { ...d, ...fotos });
+    $('#nomor').textContent = j.id;
+    $('#f').hidden = true; $('#done').hidden = false; scrollTo(0, 0);
+  } catch (x) { $('#msg').textContent = x.message; }
+  b.disabled = false; b.textContent = 'Kirim ke TKM';
+};
+</script>
+</body>
+</html>
